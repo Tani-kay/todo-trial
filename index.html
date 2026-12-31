@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>To-do trial</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex">
+<script src="shim.js"></script>
+<meta name="claude:search" content="A private to-do list you work through one task at a time. Each card shows where a task stands, takes a reply that goes to Claude, and can be snoozed, reprioritized, moved or marked done. Tabs hold physical jobs, tasks for later and someday ideas. Black, white and mint; similar to a task inbox or a personal kanban list.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c0d0c);--ink:light-dark(#0c0d0c,#f3f5f3);--soft:light-dark(#5b605c,#a3aaa5);--line:light-dark(#d9dcd9,#2f3431);--fill:light-dark(#f2f4f2,#191c1a);--mint:light-dark(#b8f5d0,#15402a);--mintink:light-dark(#0c0d0c,#b8f5d0);--bad:light-dark(#a3231c,#ff9d94)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+h1,h2{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:700;line-height:1.1;margin:0}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select{min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 14px;cursor:pointer}
+button.main{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+:focus-visible{outline:3px solid light-dark(#138a4c,#b8f5d0);outline-offset:2px}
+textarea,input{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px 12px;min-height:44px}
+.wrap{max-width:760px;margin:0 auto;padding-inline:16px}
+[hidden]{display:none!important}
+a{color:inherit;text-underline-offset:3px;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--mint);color:var(--mintink)}
+.top{display:flex;align-items:center;gap:12px;padding-block:20px 14px}
+.top h1{font-size:34px;flex:1}
+.top button{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+nav{display:flex;gap:4px}
+nav button{flex:1 1 auto;border:0;background:transparent;border-radius:8px 8px 0 0;padding:0 8px;font-weight:500;white-space:nowrap}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink);font-weight:600}
+nav b{font-weight:500;opacity:.7}
+@media(max-width:400px){nav button{font-size:15px;padding:0 4px}}
+</style>
+<header><div class="wrap">
+  <div class="top"><h1>To-do trial</h1><button id="addToggle" type="button" aria-expanded="false" aria-controls="add">Add a task</button></div>
+  <nav role="tablist" id="tabs" aria-label="Lists"></nav>
+</div></header>
+
+<style>
+#add{padding-block:16px;border-bottom:1px solid var(--line)}
+#add textarea{min-height:76px;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.hint{color:var(--soft);font-size:14px;margin:6px 0 0}.err{color:var(--bad);font-size:14px;margin:6px 0 0}.err:empty{display:none}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:0 12px;font-size:15px}.seg button[aria-pressed=true]{background:var(--mint);color:var(--mintink);font-weight:600}
+#note{padding-block:12px;border-bottom:1px solid var(--line);font-size:15px}
+#prog{border-bottom:1px solid var(--line)}
+#prog summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--soft);font-size:15px;list-style:none}
+#prog summary::-webkit-details-marker{display:none}
+#prog summary::after{content:"Show";text-decoration:underline;margin-left:auto}#prog[open] summary::after{content:"Hide"}
+#prog ul{margin:0 0 12px;padding:0;list-style:none}#prog li{padding:6px 0}#prog li span{display:block;color:var(--soft);font-size:14px}
+</style>
+<section id="add" class="wrap" hidden aria-label="Add a task">
+  <label for="addText" class="hint" style="margin:0 0 6px;display:block">What needs doing? Put each task on its own line.</label>
+  <textarea id="addText" enterkeyhint="enter"></textarea>
+  <p class="err" id="addErr" aria-live="polite"></p>
+  <div class="row"><button type="button" class="main" id="addStart">Add and start Claude</button><button type="button" id="addOnly">Just add</button>
+  <span class="seg" role="group" aria-label="Model" id="addModel"><button type="button" data-m="sonnet">Sonnet</button><button type="button" data-m="opus">Opus</button></span></div>
+</section>
+<div class="wrap"><div id="note" role="status" hidden></div>
+<details id="prog" hidden><summary id="progSum"></summary><ul id="progList"></ul><button type="button" id="wake" style="margin-bottom:14px">Wake Claude again</button></details></div>
+
+<style>
+main{padding-block:8px 96px}
+main h2{font-size:18px;margin:22px 0 4px}
+.card{border-bottom:1px solid var(--line)}
+.head{width:100%;display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;border:0;border-radius:0;background:transparent;padding:14px 0;min-height:60px}
+.pri{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:600;background:var(--fill)}
+.pri[data-p="1"]{background:var(--ink);color:var(--bg)}.pri[data-p="2"]{background:var(--mint);color:var(--mintink)}
+.tt{font-weight:500;line-height:1.35}.open .tt{font-weight:600;font-size:18px}
+.meta{color:var(--soft);font-size:14px;white-space:nowrap}.late{color:var(--bad);font-weight:600}
+.body{padding:0 0 20px 42px}@media(max-width:520px){.body{padding-left:0}}
+.body p{margin:0 0 10px;white-space:pre-line;overflow-wrap:anywhere}
+.next{background:var(--mint);color:var(--mintink);padding:12px 14px;border-radius:8px}
+.body textarea{min-height:64px;resize:vertical}
+.tools select,.tools button{padding:0 10px}.tools select[id^=snooze]{width:104px}.tools select[id^=move]{width:88px}.tools select[id^=priority]{width:166px}
+.more{margin-top:12px}.more summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--soft);font-size:15px;text-decoration:underline;text-underline-offset:3px;list-style:none}.more summary::-webkit-details-marker{display:none}
+.hist{margin:0;padding:0;list-style:none}.hist li{padding:8px 0;border-top:1px solid var(--line);font-size:15px;white-space:pre-line;overflow-wrap:anywhere}.hist b{font-weight:600}
+.empty{padding:36px 0;color:var(--soft)}
+#q{margin-top:16px}
+#toast{position:fixed;inset-inline:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:480px;margin-inline:auto;background:var(--ink);color:var(--bg);border-radius:8px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:12px;justify-content:space-between}
+#toast button{background:transparent;color:inherit;border-color:currentColor}
+</style>
+<main class="wrap">
+  <input id="q" type="search" placeholder="Search all tasks, including done" aria-label="Search all tasks" autocomplete="off">
+  <div id="list"><p class="empty">Loading your tasks…</p></div>
+</main>
+<div id="toast" hidden role="status"><span id="toastText"></span><button type="button" id="undo">Undo</button></div>
+
+<script>
+{
+const SERVER="Claude Code Remote", HOUR=36e5;
+const $=i=>document.getElementById(i);
+const LS={get(k,d){try{const v=localStorage.getItem("todo."+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{v==null?localStorage.removeItem("todo."+k):localStorage.setItem("todo."+k,JSON.stringify(v))}catch{}}};
+const h=(tag,p={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(p)){if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(k in e&&k!=="list")e[k]=v;else e.setAttribute(k,v)}e.append(...kids.filter(x=>x!=null));return e};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const now=()=>new Date().toISOString();
+const str=v=>v==null?"":String(v);
+const TABS=[["todo","To-do"],["physical","Physical"],["later","Later"],["someday","Someday"]];
+const PRI=[[1,"1 High"],[2,"2"],[3,"3 Normal"],[4,"4"],[5,"5 Low"]];
+
+let db=null,mcp=null,retrying=false,staleReads=0,server=new Map(),config=null,live=false,loadedOnce=false,problem="",wakeNote="";
+let outbox=LS.get("outbox",[]),wakes=LS.get("wakes",[]),tab=LS.get("tab","todo"),openId=null,query="",addModel="sonnet",flushing=false,undoFn=null,toastT=0;
+if(!TABS.some(t=>t[0]===tab))tab="todo";
+let cached=LS.get("cache",null);
+if(cached)for(const t of cached.tasks)server.set(t.id,t);
+const cards=new Map();
+
+/* iPhones wipe localStorage for this page when the app closes. The page cache and private files survive, so each unsent change is kept in both. */
+const VAULT="todo-vault";
+const files=()=>navigator.storage.getDirectory().then(d=>d.getDirectoryHandle(VAULT,{create:true}));
+const BACK=[
+  {put:async(k,s)=>(await caches.open(VAULT)).put("/v/"+encodeURIComponent(k),new Response(s)),
+   del:async k=>(await caches.open(VAULT)).delete("/v/"+encodeURIComponent(k)),
+   all:async()=>{const c=await caches.open(VAULT),o=[];for(const r of await c.keys()){const m=await c.match(r);if(m)o.push([decodeURIComponent(new URL(r.url).pathname.slice(3)),await m.text()])}return o}},
+  {put:async(k,s)=>{const f=await (await files()).getFileHandle(encodeURIComponent(k),{create:true}),w=await f.createWritable();await w.write(s);await w.close()},
+   del:async k=>{try{await (await files()).removeEntry(encodeURIComponent(k))}catch(e){if(e?.name!=="NotFoundError")throw e}},
+   all:async()=>{const o=[];for await(const[n,f]of (await files()).entries())o.push([decodeURIComponent(n),await (await f.getFile()).text()]);return o}}];
+const chain=BACK.map(()=>Promise.resolve());
+/* resolves true once at least one copy is written */
+function keep(k,v){
+  const s=v==null?null:JSON.stringify({v,at:Date.now()});
+  return Promise.all(BACK.map((b,i)=>chain[i]=chain[i].then(()=>s==null?b.del(k):b.put(k,s)).then(()=>true,()=>false))).then(r=>r.some(Boolean));
+}
+async function recall(){
+  const m=new Map();
+  await Promise.all(BACK.map(async b=>{try{for(const[k,s]of await b.all()){try{const x=JSON.parse(s);if(!m.has(k)||m.get(k).at<x.at)m.set(k,x)}catch{}}}catch{}}));
+  return m;
+}
+const kept=new Map(),safe=new Set();
+function saveBox(){
+  LS.set("outbox",outbox);LS.set("wakes",wakes);
+  const want=new Map([...outbox.map(o=>["op."+o.op,o]),...wakes.map(w=>["wake."+w.id+"."+w.model,w])]);
+  for(const k of [...kept.keys()])if(!want.has(k)){kept.delete(k);safe.delete(k);keep(k,null)}
+  for(const[k,v]of want)if(!kept.has(k)){kept.set(k,v);keep(k,v).then(ok=>{if(ok&&kept.has(k)){safe.add(k);render()}})}
+}
+const allSafe=()=>outbox.every(o=>safe.has("op."+o.op));
+const draftT={};
+function draft(k,v){LS.set("draft."+k,v);clearTimeout(draftT[k]);if(v==null)keep("draft."+k,null);else draftT[k]=setTimeout(()=>keep("draft."+k,v),250)}
+async function restore(){
+  const m=await Promise.race([recall(),new Promise(r=>setTimeout(()=>r(new Map()),5000))]);
+  const have=new Set(outbox.map(o=>o.op)),haveW=new Set(wakes.map(w=>w.id+"."+w.model));
+  for(const[k,{v}]of m){
+    if(k.startsWith("op.")){kept.set(k,v);safe.add(k);if(!have.has(v.op))outbox.push(v)}
+    else if(k.startsWith("wake.")){kept.set(k,v);safe.add(k);if(!haveW.has(v.id+"."+v.model))wakes.push(v)}
+    else if(k.startsWith("draft.")){const id=k.slice(6);if(LS.get(k,null)==null)LS.set(k,v);const box=id==="add"?$("addText"):cards.get(id)?.ta;if(box&&!box.value){box.value=v;if(id==="add")showAdd(true,true)}}
+    else if(k==="cache"&&!server.size&&!live){cached=v;for(const t of v.tasks)server.set(t.id,t)}
+  }
+  outbox.sort((a,b)=>a.op<b.op?-1:1);saveBox();render();flush();wake();
+}
+function apply(doc,op){
+  if(op.create)return doc||{...op.create};
+  if(!doc)return doc;
+  const d={...doc,...op.patch};
+  if(op.hist&&!(doc.history||[]).some(x=>x.id===op.hist.id))d.history=[...(doc.history||[]),op.hist];
+  return d;
+}
+function tasks(){
+  const m=new Map(server);
+  for(const op of outbox){const d=apply(m.get(op.id),op);if(d)m.set(op.id,{...d,id:op.id})}
+  return [...m.values()];
+}
+const pri=t=>+t.priority||3;
+const snoozed=t=>t.snoozeUntil&&new Date(t.snoozeUntil)>new Date();
+const stuck=t=>t.status==="working"&&Date.now()-new Date(t.sentAt||0)>HOUR&&config?.triggers;
+const bySort=(a,b)=>pri(a)-pri(b)||(a.order??1e9)-(b.order??1e9)||str(a.deadline||"9").localeCompare(str(b.deadline||"9"))||str(a.createdAt).localeCompare(str(b.createdAt));
+function sections(all){
+  const s=(f)=>all.filter(f).sort(bySort);
+  if(query){const q=query.toLowerCase();return [["Results",s(t=>[t.title,t.now,t.next,t.summary].some(x=>str(x).toLowerCase().includes(q)))]]}
+  if(tab==="todo")return [["Suggested",s(t=>t.status==="suggested")],["",s(t=>(t.status==="todo"&&!snoozed(t))||stuck(t))]];
+  if(tab==="physical")return [["",s(t=>t.status==="physical"&&!snoozed(t))]];
+  if(tab==="later")return [["Waiting on someone",s(t=>t.status==="waiting"&&!snoozed(t))],["Snoozed",all.filter(t=>snoozed(t)&&!["done","rejected","working"].includes(t.status)).sort((a,b)=>new Date(a.snoozeUntil)-new Date(b.snoozeUntil))]];
+  return [["",s(t=>t.status==="someday"&&!snoozed(t))]];
+}
+const day=d=>{const[y,m,x]=str(d).slice(0,10).split("-").map(Number);return new Date(y,m-1,x)};
+const fmtDay=d=>d.toLocaleDateString([], {weekday:"short",month:"short",day:"numeric"});
+const fmtAt=s=>{const d=new Date(s);return isNaN(d)?str(s):d.toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})};
+function rich(node,text){
+  node.replaceChildren(...str(text).split(/(https:\/\/[^\s<>"')\]]+)/).map((p,i)=>i%2?h("a",{href:p,target:"_blank",rel:"noopener"},p.replace(/^https:\/\/(www\.)?/,"").slice(0,60)):p));
+}
+
+/* saving */
+function mutate(op,undo,msg){
+  outbox.push({op:uid(),...op});saveBox();
+  if(msg)toast(msg,undo);
+  render();flush();
+}
+const patch=(id,p,extra={})=>({id,patch:{...p,updatedAt:now()},...extra});
+function change(t,p,msg,extra){
+  const back={};for(const k of Object.keys(p))back[k]=t[k]??null;
+  mutate(patch(t.id,p,extra),()=>mutate(patch(t.id,back)),msg);
+}
+const limit=(p,ms=15000)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r({code:"timeout"}),ms))]);
+async function flush(){
+  if(flushing||!db||navigator.onLine===false)return;
+  flushing=true;
+  try{
+    while(outbox.length){
+      const op=outbox[0],ref=db.doc("tasks/"+op.id);
+      const snap=await limit(ref.get());
+      /* a copy from this device, not the server: still offline, so don't write yet */
+      if(snap.metadata?.fromCache&&staleReads<3){staleReads++;throw {code:"timeout"}}
+      staleReads=0;
+      let doc=snap.exists?snap.data():null;
+      const mark=op.hist?.id||op.create?.reply?.id;
+      /* already saved by an earlier try: don't apply it twice */
+      const again=op.create?!!doc:!!(op.hist&&(doc?.history||[]).some(x=>x.id===op.hist.id));
+      if(!again){
+        const late=op.wake?{sentAt:now()}:{};
+        if(op.create){doc={...op.create,...late};await limit(ref.set(doc))}
+        else if(doc){
+          const n=apply(doc,op),w={...op.patch,...late};
+          if(op.hist)w.history=n.history;
+          await limit(ref.update(w));doc={...n,...late};
+        }
+      }
+      if(doc)server.set(op.id,{...doc,id:op.id});
+      if(op.wake&&doc&&doc.status==="working"&&!doc.claimedAt&&doc.reply?.id===mark)wakes.push({id:op.id,model:op.wake});
+      outbox=outbox.filter(o=>o!==op);saveBox();
+    }
+    problem="";retrying=false;
+  }catch(e){
+    retrying=true;
+    if(e?.code==="invalid_argument"||e?.code==="quota_exceeded")problem="One change couldn't be saved. It's still on this device.";
+    else if(e?.code==="revoked"||e?.code==="not_granted")problem="This page lost its connection. Reload it to save your changes.";
+  }finally{flushing=false}
+  render();if(!retrying)wake();
+}
+let waking=false;
+async function wake(){
+  if(waking||!wakes.length||navigator.onLine===false)return;
+  if(!config?.triggers){wakeNote=loadedOnce?"Saved. Claude isn't connected to this page yet, so work hasn't started.":"";render();return}
+  waking=true;wakeNote="";
+  try{
+    for(const model of ["sonnet","opus"]){
+      const mine=wakes.filter(w=>w.model===model);if(!mine.length)continue;
+      const trig=config.triggers[model]||config.triggers.sonnet;
+      if(!mcp)throw {code:"no_mcp"};
+      await mcp.callTool(SERVER,"fire_trigger",{trigger_id:trig});
+      wakes=wakes.filter(w=>!mine.includes(w));saveBox();
+    }
+  }catch(e){
+    wakeNote=({server_not_connected:"Saved, but this page can't reach Claude. In Claude's settings, check that Claude Code Remote is connected.",approval_required:"Saved. Claude needs your permission to start: tap Wake Claude again and allow it.",cancelled:"Saved. Claude wasn't started.",rate_limited:"Saved. Claude is being started too often, so wait a minute and tap Wake Claude again.",no_mcp:"Saved, but this view can't start Claude. Open the page in the Claude app or on claude.ai."})[e?.code]||"Saved, but Claude may not have started. If nothing changes in a few minutes, tap Wake Claude again.";
+  }finally{waking=false}
+  render();
+}
+
+/* actions */
+function send(t,text,model,fresh){
+  const at=now(),id=uid();
+  draft(t.id,null);
+  mutate(patch(t.id,{status:"working",home:t.status==="working"?(t.home||"todo"):(t.status==="suggested"||t.status==="done"?"todo":t.status),snoozeUntil:null,sentAt:at,claimedAt:null,model,started:true,reply:{id,text,at,model,fresh:!!fresh}},{hist:{id,at,who:"Tani",text},wake:model}),null);
+  nextOpen(t.id);sayQueued("Sent to Claude");
+}
+/* only claim it's saved once it really is */
+function sayQueued(online){
+  if(navigator.onLine!==false){toast(online);return}
+  toast("Saving…");
+  const ids=outbox.map(o=>"op."+o.op),t0=Date.now();
+  (function check(){
+    if(ids.every(k=>safe.has(k)||!kept.has(k)))toast("Saved. It will send next time this page is open online.");
+    else if(Date.now()-t0>3000)toast("Not sent yet. Keep this page open until you're online.");
+    else setTimeout(check,60);
+  })();
+}
+function nextOpen(id){
+  const order=[...$("list").querySelectorAll(".card")].map(c=>c.dataset.id),i=order.indexOf(id);
+  openId=order[i+1]||order[i-1]||null;render();
+}
+function addTasks(start){
+  const lines=$("addText").value.split("\n").map(s=>s.replace(/^\s*(?:[-*•]|\d+[.)])\s+/,"").trim()).filter(Boolean);
+  if(!lines.length){$("addErr").textContent="Write a task first.";$("addText").focus();return}
+  for(const title of lines){
+    const id=uid(),at=now(),hid=uid();
+    const doc={title,status:start?"working":"todo",home:"todo",priority:3,order:Date.now(),now:"",next:start?"":"Reply to tell Claude what to do, or handle it yourself.",summary:"",history:[{id:hid,at,who:"Tani",text:start?title:"Added: "+title}],model:addModel,started:start,createdAt:at,updatedAt:at};
+    if(start)Object.assign(doc,{sentAt:at,claimedAt:null,reply:{id:hid,text:title,at,model:addModel,fresh:true}});
+    outbox.push({op:uid(),id,create:doc,wake:start?addModel:undefined});
+  }
+  saveBox();$("addText").value="";draft("add",null);showAdd(false);
+  sayQueued(lines.length>1?lines.length+" tasks added":start?"Added. Claude has it.":"Added");render();flush();
+}
+function move(t,dir){
+  const list=(sections(tasks()).find(s=>s[1].some(x=>x.id===t.id))||[0,[]])[1].filter(x=>pri(x)===pri(t)&&x.status===t.status);
+  const i=list.findIndex(x=>x.id===t.id),j=i+dir;
+  if(j<0||j>=list.length){toast(dir<0?"Already first at this priority":"Already last at this priority");return}
+  [list[i],list[j]]=[list[j],list[i]];
+  list.forEach((x,k)=>{if(x.order!==k)outbox.push({op:uid(),...patch(x.id,{order:k})})});
+  saveBox();render();flush();
+}
+function snoozeTo(k){
+  const d=new Date();d.setSeconds(0,0);
+  if(k==="tonight"){d.setHours(20,0);if(d<=new Date())d.setTime(Date.now()+2*HOUR)}
+  else{d.setHours(8,0);d.setDate(d.getDate()+(k==="tomorrow"?1:k==="sunday"?((7-d.getDay())%7||7):((8-d.getDay())%7||7)))}
+  return d;
+}
+const doSnooze=(t,d)=>{nextOpen(t.id);change(t,{snoozeUntil:d.toISOString()},"Snoozed until "+fmtAt(d))};
+
+/* cards */
+function seg(get,set){
+  const bs=["sonnet","opus"].map(m=>h("button",{type:"button",onclick(){set(m);paint()}},m==="opus"?"Opus":"Sonnet"));
+  const paint=()=>bs.forEach((b,i)=>b.setAttribute("aria-pressed",String(get()===["sonnet","opus"][i])));
+  const e=h("span",{className:"seg",role:"group","aria-label":"Model"},...bs);paint();return{e,paint};
+}
+function makeCard(id){
+  let t,model="sonnet";
+  const get=()=>t;
+  const P=h("span",{className:"pri"}),T=h("span",{className:"tt"}),M=h("span",{className:"meta"});
+  const head=h("button",{type:"button",className:"head",onclick(){openId=openId===id?null:id;render()}},P,T,M);
+  const nowP=h("p"),nextP=h("p",{className:"next"});
+  const ta=h("textarea",{id:"reply-"+id,placeholder:"Reply to Claude","aria-label":"Reply to Claude",value:LS.get("draft."+id,""),oninput(){draft(id,ta.value||null);err.textContent=""}});
+  const err=h("p",{className:"err","aria-live":"polite"});
+  const sg=seg(()=>model,m=>model=m);
+  const go=(txt,fresh,m)=>send(get(),txt,m||model,fresh);
+  const sendB=h("button",{type:"button",className:"main",onclick(){const v=ta.value.trim();if(!v){err.textContent="Write a reply first.";ta.focus();return}ta.value="";go(v)}},"Send");
+  const okB=h("button",{type:"button",onclick(){go(ta.value.trim()?"Go ahead. "+ta.value.trim():"Go ahead.");ta.value=""}},"Go ahead");
+  const redo=h("button",{type:"button",onclick(){const x=ta.value.trim();ta.value="";go(x||"Please redo this from the summary.",true,"opus")}},"Redo with Opus");
+  const sendRow=h("div",{className:"row"},sendB,okB,sg.e,redo);
+  const accept=h("button",{type:"button",className:"main",onclick(){change(t,{status:"todo"},"Added to your list")}},"Accept");
+  const reject=h("button",{type:"button",onclick(){nextOpen(id);change(t,{status:"rejected"},"Rejected")}},"Reject");
+  const editB=h("button",{type:"button",onclick(){rename(true)}},"Edit");
+  const sugRow=h("div",{className:"row"},accept,editB,reject);
+  const ti=h("input",{id:"title-"+id,"aria-label":"Task name"});
+  const tiRow=h("div",{className:"row",hidden:true},ti,h("button",{type:"button",className:"main",onclick(){const v=ti.value.trim();if(v&&v!==t.title)change(t,{title:v},"Renamed");rename(false)}},"Save name"),h("button",{type:"button",onclick(){rename(false)}},"Cancel"));
+  function rename(on){tiRow.hidden=!on;if(on){ti.value=t.title;ti.focus()}}
+  const date=h("input",{type:"datetime-local",id:"date-"+id,"aria-label":"Snooze until",style:"width:auto"});
+  const dateRow=h("div",{className:"row",hidden:true},date,h("button",{type:"button",className:"main",onclick(){const d=new Date(date.value);if(isNaN(d)||d<=new Date()){err.textContent="Pick a time in the future.";return}dateRow.hidden=true;doSnooze(t,d)}},"Snooze"));
+  const opt=(v,l)=>h("option",{value:v},l);
+  const sn=h("select",{id:"snooze-"+id,"aria-label":"Snooze",onchange(){const v=sn.value;sn.value="";if(v==="pick"){dateRow.hidden=false;date.focus()}else if(v==="wake")change(t,{snoozeUntil:null},"Back on your list");else if(v)doSnooze(t,snoozeTo(v))}},opt("","Snooze"),opt("tonight","Tonight"),opt("tomorrow","Tomorrow morning"),opt("sunday","Sunday morning"),opt("monday","Monday morning"),opt("pick","Pick a time"),opt("wake","Bring back now"));
+  const ps=h("select",{id:"priority-"+id,"aria-label":"Priority",onchange(){change(t,{priority:+ps.value,order:Date.now()},"Priority changed")}},...PRI.map(([v,l])=>opt(v,"Priority "+l)));
+  const mv=h("select",{id:"move-"+id,"aria-label":"Move",onchange(){const v=mv.value;mv.value="";if(v==="rename")rename(true);else if(v){nextOpen(id);change(t,{status:v,snoozeUntil:null},"Moved")}}},opt("","Move"),opt("todo","To-do"),opt("physical","Physical"),opt("waiting","Waiting on someone"),opt("someday","Someday"),opt("rename","Rename"));
+  const up=h("button",{type:"button","aria-label":"Move up",onclick(){move(t,-1)}},"Up"),dn=h("button",{type:"button","aria-label":"Move down",onclick(){move(t,1)}},"Down");
+  const done=h("button",{type:"button",onclick(){if(t.status==="done"||t.status==="rejected")change(t,{status:t.home==="done"?"todo":t.home||"todo"},"Reopened");else{nextOpen(id);change(t,{status:"done",home:t.status==="working"?t.home||"todo":t.status},"Marked done")}}},"Done");
+  const tools=h("div",{className:"row tools"},done,sn,ps,up,dn,mv);
+  const sum=h("p"),links=h("p"),hist=h("ul",{className:"hist"}),ms=h("summary",{},"Summary and history");
+  const more=h("details",{className:"more"},ms,sum,links,hist);
+  const body=h("div",{className:"body"},nowP,nextP,sugRow,ta,err,sendRow,tools,dateRow,tiRow,more);
+  const el=h("article",{className:"card"},head,body);el.dataset.id=id;
+  let last="",first=true;
+  return{el,ta,update(x){
+    t=x;const open=openId===id;
+    el.classList.toggle("open",open);body.hidden=!open;head.setAttribute("aria-expanded",String(open));
+    const key=JSON.stringify(t)+open+new Date().toDateString();if(key===last)return;last=key;
+    if(first){model=t.model==="opus"?"opus":"sonnet";first=false}
+    P.textContent=pri(t);P.dataset.p=pri(t);P.title="Priority "+pri(t);T.textContent=str(t.title)||"Untitled";
+    const dl=t.deadline&&day(t.deadline),today=new Date();today.setHours(0,0,0,0);
+    const m=t.status==="done"?"Done":t.status==="rejected"?"Rejected":t.status==="working"?(stuck(t)?"No answer yet":"With Claude"):snoozed(t)?fmtAt(t.snoozeUntil):dl?(dl<today?"Was due ":"Due ")+fmtDay(dl):"";
+    M.textContent=m;M.className="meta"+(dl&&dl-today<=864e5&&/due/i.test(m)?" late":"");
+    rich(nowP,t.now);nowP.hidden=!t.now;rich(nextP,t.next);nextP.hidden=!t.next;
+    const sug=t.status==="suggested",closed=t.status==="done"||t.status==="rejected";
+    sugRow.hidden=!sug;tools.hidden=sug;ta.hidden=sendRow.hidden=closed;
+    sg.e.hidden=!!t.started;redo.hidden=!t.started||t.model==="opus";sg.paint();
+    done.textContent=closed?"Reopen":"Done";sn.hidden=ps.hidden=up.hidden=dn.hidden=mv.hidden=closed;
+    if(document.activeElement!==ps)ps.value=pri(t);
+    sn.lastElementChild.hidden=!snoozed(t);
+    rich(sum,t.summary);sum.hidden=!t.summary;
+    const ls=[...(Array.isArray(t.links)?t.links:[]),t.threadUrl&&{label:"Claude's work on this",url:t.threadUrl}].filter(l=>l&&/^https:\/\//.test(str(l.url)));
+    links.replaceChildren(...ls.flatMap((l,i)=>[i?"\n":"",h("a",{href:l.url,target:"_blank",rel:"noopener"},str(l.label)||"Link")]));links.hidden=!ls.length;
+    hist.replaceChildren(...(Array.isArray(t.history)?t.history:[]).slice().reverse().map(x=>{const s=h("span");rich(s,x.text);return h("li",{},h("b",{},str(x.who)+", "+fmtAt(x.at)+": "),s)}));
+    more.hidden=!t.summary&&!ls.length&&!(t.history||[]).length;
+  }};
+}
+
+/* drawing */
+const tabBtns=TABS.map(([k,l])=>{const n=h("b");const b=h("button",{type:"button",role:"tab",id:"tab-"+k,onclick(){tab=k;query="";$("q").value="";openId=null;LS.set("tab",k);render(true)}},l+" ",n);$("tabs").append(b);return[k,b,n]});
+let opened=false;
+function render(){
+  const all=tasks(),count=k=>{const s=tab,q=query;tab=k;query="";const n=sections(all).reduce((a,x)=>a+x[1].length,0);tab=s;query=q;return n};
+  for(const[k,b,n]of tabBtns){b.setAttribute("aria-selected",String(k===tab&&!query));const c=count(k);n.textContent=c||""}
+  const secs=sections(all),flat=secs.flatMap(s=>s[1]);
+  if(!opened&&flat.length&&tab==="todo"){openId=(secs[1]?.[1][0]||flat[0]).id;opened=true}
+  const want=[];
+  for(const[name,ts]of secs){if(!ts.length)continue;if(name)want.push(name);for(const t of ts){if(!cards.has(t.id))cards.set(t.id,makeCard(t.id));const c=cards.get(t.id);c.update(t);want.push(c.el)}}
+  if(!flat.length)want.push(0);
+  const L=$("list"),old=new Map([...L.querySelectorAll("h2")].map(e=>[e.textContent,e]));
+  const nodes=want.map(w=>w===0?h("p",{className:"empty"},emptyText()):typeof w==="string"?old.get(w)||h("h2",{},w):w);
+  const keep=new Set(nodes);[...L.childNodes].forEach(n=>keep.has(n)||n.remove());
+  nodes.forEach((n,i)=>{if(L.childNodes[i]!==n)L.insertBefore(n,L.childNodes[i]||null)});
+  const w=all.filter(t=>t.status==="working"&&!stuck(t)).sort(bySort);
+  $("prog").hidden=!w.length;$("progSum").textContent=w.length+" in progress";
+  const waitingOnline=new Set(outbox.map(o=>o.id));
+  $("progList").replaceChildren(...w.map(t=>h("li",{},str(t.title),h("span",{},waitingOnline.has(t.id)?(allSafe()?"Saved on this device, not sent yet":"Not sent yet. Keep this page open."):t.claimedAt?"Claude started "+fmtAt(t.claimedAt):"Sent "+fmtAt(t.sentAt)+", waiting for Claude to start"))));
+  const off=navigator.onLine===false,n=outbox.length;
+  const msg=off?(n?(allSafe()?`You're offline. ${n} change${n>1?"s are":" is"} saved on this device and will send next time this page is open online.`:`You're offline. ${n} change${n>1?"s haven't":" hasn't"} been saved yet. Keep this page open.`):"You're offline. You can still reply. It will send next time this page is open online."):problem||(retrying&&n?(allSafe()?`Still connecting. ${n} change${n>1?"s are":" is"} saved on this device and will send soon.`:"Still connecting. Keep this page open until your changes send."):"")||wakeNote||(!live&&loadedOnce?"Showing your last saved copy"+(cached?" from "+fmtAt(cached.at):"")+". Still trying to connect.":"");
+  $("note").hidden=!msg;$("note").textContent=msg;
+}
+const emptyText=()=>query?"Nothing matches that search.":!live&&!server.size?(loadedOnce?"Can't reach your tasks yet. Check your connection; this keeps trying.":"Loading your tasks…"):({todo:"Nothing needs you right now.",physical:"No jobs around the house.",later:"Nothing waiting or snoozed.",someday:"No someday ideas yet."})[tab];
+function toast(m,undo){undoFn=undo||null;$("toastText").textContent=m;$("undo").hidden=!undo;$("toast").hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$("toast").hidden=true,undo?7000:3500)}
+$("undo").onclick=()=>{const f=undoFn;undoFn=null;$("toast").hidden=true;f?.()};
+function showAdd(on,quiet){$("add").hidden=!on;$("addToggle").setAttribute("aria-expanded",String(on));$("addToggle").textContent=on?"Close":"Add a task";if(on&&!quiet)$("addText").focus()}
+$("addToggle").onclick=()=>showAdd($("add").hidden);
+$("addText").value=LS.get("draft.add","");$("addText").oninput=()=>{draft("add",$("addText").value||null);$("addErr").textContent=""};
+if($("addText").value)showAdd(true);
+$("addStart").onclick=()=>addTasks(true);$("addOnly").onclick=()=>addTasks(false);
+const am=$("addModel").querySelectorAll("button"),paintAm=()=>am.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===addModel)));
+am.forEach(b=>b.onclick=()=>{addModel=b.dataset.m;paintAm()});paintAm();
+$("q").oninput=()=>{query=$("q").value.trim();render()};
+$("wake").onclick=()=>{const have=new Set(wakes.map(w=>w.id));for(const t of tasks())if(t.status==="working"&&!t.claimedAt&&!have.has(t.id))wakes.push({id:t.id,model:t.model||"sonnet"});saveBox();if(!wakes.length)toast("Claude has already started on these");wake()};
+addEventListener("online",()=>{render();flush();wake()});addEventListener("offline",()=>render());
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){render();flush()}});
+setInterval(render,30000);setInterval(()=>{if(outbox.length)flush()},6000);
+
+render();restore();
+(async()=>{
+  const slow=setTimeout(()=>{loadedOnce=true;render()},10000);
+  const use=n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
+  use("mcp").then(m=>{mcp=m;if(wakes.length)wake()});
+  db=await use("db");
+  if(!db){clearTimeout(slow);loadedOnce=true;problem=server.size?"":"This page can't load your tasks here. Open it in the Claude app or on claude.ai, signed in.";render();return}
+  const dead=()=>{clearTimeout(slow);loadedOnce=true;live=false;problem="This page lost its connection. Reload it to see the latest.";render()};
+  db.collection("tasks").limit(1000).onSnapshot(s=>{
+    const m=new Map();s.docs.forEach(d=>m.set(d.id,{...d.data(),id:d.id}));
+    if(s.metadata.fromCache&&!m.size)return;
+    server=m;
+    if(!s.metadata.fromCache){clearTimeout(slow);live=true;loadedOnce=true;const mine=[...m.values()].filter(t=>!["done","rejected"].includes(t.status)).sort(bySort).slice(0,60).map(t=>({...t,history:(t.history||[]).slice(-3)}));const c={at:now(),tasks:mine};LS.set("cache",c);clearTimeout(draftT["-"]);draftT["-"]=setTimeout(()=>keep("cache",c),800)}
+    render();
+  },dead);
+  db.doc("config/main").onSnapshot(s=>{if(s.exists){config=s.data();if(config.triggers){wakeNote="";wake()}}render()},()=>{});
+  flush();
+})();
+}
+</script>
+</body>
+</html>
